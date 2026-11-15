@@ -1,0 +1,17 @@
+    // Question 1
+    constexpr int DIGITS_USED = 10; int *temp = new int[DIGITS_USED * n], *saved = new int[DIGITS_USED], tracker = 0;
+    const auto clear = [&]() { for(int i = 0; i < DIGITS_USED; ++i) saved[i] = 0; };
+
+    for (long long current = 1; current <= max_val; current *= 10) { clear(); tracker = 0;
+        for (int i = 0; i < n; ++i) {
+            const int digit = (arr[i] / current) % DIGITS_USED;
+            temp[(digit * n) + saved[digit]++] = arr[i];
+        }
+        for (int i = 0; i < DIGITS_USED; ++i) {
+            for (int k = 0; k < saved[i]; ++k) {
+                arr[tracker++] = temp[(i * n) + k];
+            }
+        }
+        for (int i = 0; i < n; ++i) cout << (i == 0 ? "" : " ") << arr[i]; cout << endl;
+    }
+    delete[] temp; delete[] saved;
