@@ -16,9 +16,9 @@
 
 class my_queue {
   int      *data = nullptr;
-  size_t   readIndex = 0, 
-           writeIndex = 0, 
-           currentCapacity = 0;
+  size_t   readIndex       { 0 }, 
+           writeIndex      { 0 }, 
+           currentCapacity { 0 };
   my_queue& resize(const size_t newCapacity) {
     int *newMemory = new int[newCapacity];
     for (size_t i = 0; i < this->currentCapacity; ++i)
