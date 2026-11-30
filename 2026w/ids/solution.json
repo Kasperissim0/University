@@ -1,0 +1,29 @@
+{
+  "action_sequence": [
+    "Links",
+    "Aufwaerts",
+    "Aufwaerts",
+    "Rechts",
+    "Aufwaerts",
+    "Aufwaerts",
+    "Aufwaerts",
+    "Aufwaerts",
+    "Aufwaerts",
+    "Aufwaerts",
+    "Rechts",
+    "Rechts",
+    "Rechts",
+    "Links",
+    "Aufwaerts",
+    "Aufwaerts",
+    "Aufwaerts",
+    "Aufwaerts",
+    "Abwaerts",
+    "Links",
+    "Links",
+    "Links",
+    "Aufwaerts"
+  ],
+  "n_expansions": 116,
+  "total_cost": 15.918893078349901
+}
