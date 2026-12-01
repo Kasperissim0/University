@@ -8,7 +8,6 @@ import os
 import re
 
 class Problem:
-
     def __init__(self, problem_specification:Dict[str, Any]):
         """
         Initializes the problem. Specification should be the content of the json-file with the problem description.
@@ -49,7 +48,7 @@ class Problem:
     def get_initial_state(self) -> Tuple[int, int, Tuple[bool, ...]]:
         return (self.start_position[0], self.start_position[1], tuple([False for _ in range(self.num_packages)]))
     
-    def _is_valid(self, state: Tuple[int, int, Tuple[bool, ...]]):
+    def is_valid(self, state: Tuple[int, int, Tuple[bool, ...]]):
         """
         Checks whether state is valid. Throws an exception if it is not valid.
         """
@@ -58,13 +57,13 @@ class Problem:
         assert (state[0] >= 0) and (state[0] < self.grid_width)
         assert (state[1] >= 0) and (state[1] < self.grid_height)
     
-    def isSolved(self, state: Tuple[int, ...]) -> bool:
+    def is_goal_state(self, state: Tuple[int, ...]) -> bool:
         """
         Test whether state is a goal of the problem.
         The state must be provide as a tuple as this function is to be used by the problem solver.
         """
         x, y, package_states = state
-        self._is_valid(state)
+        self.is_valid(state)
         try:
             if np.all(package_states) and (x == self.depot_position[0]) and (y == self.depot_position[1]):
                 return True
@@ -78,7 +77,7 @@ class Problem:
         Get list of possibel actions in a state.
         """
         x, y, _ = state
-        self._is_valid(state)
+        self.is_valid(state)
 
         # list of unsolved tasks
         actions = []
@@ -97,7 +96,7 @@ class Problem:
         Return state and cost for taking the given action in the given state.
         """
         x, y, package_states = state
-        self._is_valid(state)
+        self.is_valid(state)
         assert isinstance(action, str)
         assert action in ["Links", "Rechts", "Aufwaerts", "Abwaerts"]
 
@@ -122,6 +121,7 @@ class Problem:
         new_state = (x, y, package_states)
         return new_state, cost
 
+# wrapper helpers
 class Point(tuple[int, int]):
     __slots__ = ()
 
@@ -147,18 +147,18 @@ class State(tuple):
     @property
     def packages(self) -> tuple[bool, ...]: return self[2]
 
-class Action:
-    L  = "Links"
-    R  = "Rechts"
-    U  = "Aufwaerts"
-    D  = "Abwaerts"
+# class Action:
+#     L  = "Links"
+#     R  = "Rechts"
+#     U  = "Aufwaerts"
+#     D  = "Abwaerts"
 
-    MOVE_COST = {
-        L:  Point(-1, 0),
-        R:  Point(1, 0),
-        U:  Point(0, -1),
-        D:  Point(0, 1),
-    }
+#     MOVE_COST = {
+#         L:  Point(-1, 0),
+#         R:  Point(1, 0),
+#         U:  Point(0, -1),
+#         D:  Point(0, 1),
+#     }
 
 class SolverMode:
     A_STAR = "Astar-with-heuristic"
@@ -183,43 +183,98 @@ class MinHeap:
     # def peek(self) -> State:
     #     return self._data[0]
     
-    def get(self) -> State:
+    def get(self): # -> State:
         return heapq.heappop(self._data)[2]
 
 class Heuristic:
-    def __distanceBetween(self, p1 : Point, p2 : Point) -> int: return (abs(p1.x - p2.x) + abs(p1.y - p2.y))
+    #? tweaking norm to optimize pruning / estimate
+    #? 7/10th was the best from the ones tested that didn't make A* suboptimal (<= 6/10th causes discrepancies)
+    # @classmethod 
+    # def numerator(cls):   return 7
+    # @classmethod
+    # def denominator(cls): return 10
+    # def distanceBetween(self, p1 : Point, p2 : Point): 
+    #     return (
+    #         abs(p1.x - p2.x)**(Heuristic.numerator() / Heuristic.denominator()) + \
+    #         abs(p1.y - p2.y)**(Heuristic.numerator() / Heuristic.denominator()) \
+    #     )**(Heuristic.denominator() / Heuristic.numerator())
+    #* use L_1 manhattan distance (since diagonal moves aren't allowed), and never overestimates
+    def distanceBetween(self, p1 : Point, p2 : Point) -> int: return (abs(p1.x - p2.x) + abs(p1.y - p2.y))
+
+    # def shrinkTotalWeightBy(self, distance : int): 
+    #     old = self.mstTotalWeight
+    #     self.mstTotalWeight -= distance
+    #     return old
 
     def __init__(self, problemInfo):
-        problemInfo["packages"].sort(key = lambda p : p["id"]) # sorted just in case
+        problemInfo["packages"].sort(key = lambda p : p["id"]) # sorted, just in case
         self.packages = [Point(*package["position"]) for package in problemInfo["packages"]]
         self.DEPOT    = Point(*problemInfo["parameters"]["depot_position"]) 
 
-        # sorting packages by farthest-closest from the depot improves heuristic
-        # TODO check if this is actually true
-        self.packages.sort(key = lambda p : self.__distanceBetween(p, self.DEPOT))
-        self.packages.reverse()
+        # TODO use specialzed cost per step?
         self.bestCost = min(cost for cost in problemInfo["terrain_costs"].values() if cost > 0)
+
+        # compute minimal spanning tree rooted at the depot
+        frontier = MinHeap(lambda edge : self.distanceBetween(edge[0], edge[1])) # TODO change heap to array for memory efficiency
+        full = len(self.packages) + 1 if self.DEPOT not in self.packages else 0
+        self.edgeCost = [0] * len(self.packages)
+        # mst : list[tuple[Point, Point]] = []
+        visited = {self.DEPOT}
+
+        for neighbour in self.packages: frontier.add((self.DEPOT, neighbour)) # populate frontier
+
+        # build mst using prim's, and save the appropriate costs
+        while len(visited) != full and frontier: #? conditions may be redundant
+            # extract edge with explored start and unexplored end
+            edge = frontier.get()
+            while not (edge[0] in visited and edge[1] not in visited):
+                edge = frontier.get()
+
+            # mark end node as visited
+            # mst.append(edge)
+            visited.add(edge[1])
+
+            # save edge cost
+            for i, package in enumerate(self.packages):
+                if edge[1] == package: 
+                    self.edgeCost[i] = self.distanceBetween(*edge)
+
+            # expand the end node
+            for neighbour in self.packages:
+                if neighbour not in visited:
+                    frontier.add((edge[1], neighbour))
+        
+        # # compute weight of tree
+        # self.mstTotalWeight = sum(map(lambda edge : self.distanceBetween(*edge), mst))
+
+        # sorting packages by farthest-closest from the depot improves heuristic
+        # # TODO check if this is actually true
+        # self.packages.sort(key = lambda p : self.distanceBetween(p, self.DEPOT))
+        # self.packages.reverse()
 
     def estimate(self, current : State):
         if not isinstance(current, State): current = State(*current) # cast to avoid grader problems
-        distance = lambda p1, p2 : (abs(p1.x - p2.x) + abs(p1.y - p2.y)) # use L_1 manhattan distance (since diagonal moves aren't allowed)
-        currentGoal = self.DEPOT if all(current.packages) else min( # determine current goal
+        currentGoal = self.DEPOT if all(current.packages) else min( # current goal = closest uncollected package else depot
             (package for package, collected in zip(self.packages, current.packages) if not collected),
-            key = lambda package : self.__distanceBetween(current.position, package)
+            key = lambda package : self.distanceBetween(current.position, package)
         )
         # distancesLeft = [
-        #     self.__distanceBetween(current.position, package) for package, collected in zip(self.packages, current.packages) if not collected
+        #     self.distanceBetween(current.position, package) for package, collected in zip(self.packages, current.packages) if not collected
         # ]
 
-        
+        # weight of the mst from depot to all packages + the walk from the current position to the goal
+        # must all be visited. get the the most optimal distance assuming cheapest travel cost. can't overestimate
+        return self.bestCost * (self.distanceBetween(current.position, currentGoal) + sum(
+            (self.edgeCost[index] for index, visited in enumerate(current.packages) if not visited)
+        ))
         # bestCost and shortest distance -> reliable
         # but can it be better?
         # small improvement: node -> end must be at least the distance node -> closest package + distance closest package -> end
         # in case there is only 1 package distance is correct, the cost scaling is optimistic
         # if goal is depot then  distance node -> depot + 0
         # if there are more than 1 package drastically underestimates (considers only  1 package)
-        return self.bestCost * (self.__distanceBetween(current.position, currentGoal) + self.__distanceBetween(currentGoal, self.DEPOT))
-        # return self.bestCost * (max(distancesLeft) if distancesLeft else 0 + self.__distanceBetween(current.position, self.DEPOT))
+        # return self.bestCost * (self.distanceBetween(current.position, currentGoal) + self.distanceBetween(currentGoal, self.DEPOT))
+        # return self.bestCost * (max(distancesLeft) if distancesLeft else 0 + self.distanceBetween(current.position, self.DEPOT))
 
 class Solver:
     def __init__(self):
@@ -229,14 +284,14 @@ class Solver:
         """
         Backtrack a solution.
         """
-        current = visited[endState]
-        sequence, cost = [], current[0]
+        current = visited[endState] # start at the end of the path
+        sequence, cost = [], current[0] # save total path cost
 
-        while (current[2]):
-            sequence.append(current[1])
-            current = visited[current[2]]
+        while (current[2]): # if there is a previous state
+            sequence.append(current[1]) # add action taken to get to this state to the path
+            current = visited[current[2]] # move to the previous state 
 
-        sequence.reverse()
+        sequence.reverse() # necessary since no .prepend() method
 
         solution = {
             "action_sequence" : sequence,
@@ -252,11 +307,11 @@ class Solver:
     def solve(self, problem : Problem, mode : SolverMode, heuristic : Heuristic):
         # set up variables
         start = State(*problem.get_initial_state())
-        visited = {start : (0.0, None, None, False)} # does the game start with 0 cost or with the cost of the square it starts on?
+        visited = {start : (0.0, None, None, False)} #? does the game start with 0 cost or with the cost of the square it starts on?
         if (orderingCriterion := { #! will throw a wrong error (INVALIDATES ASSIGNMENT) if accessed inapropriately
-            SolverMode.GREEDY: lambda state: heuristic.estimate(state),
-            SolverMode.UCS:    lambda state: visited.get(state)[0], # setdefault(state, (0, None))[0],
-            SolverMode.A_STAR: lambda state: visited.get(state)[0] + heuristic.estimate(state) # setdefault(state, (0, None))[0] + heuristic.estimate(state),
+            SolverMode.GREEDY: lambda state: heuristic.estimate(state), # h(n)
+            SolverMode.UCS:    lambda state: visited.get(state)[0], # cost taken to get to this state = g(n)
+            SolverMode.A_STAR: lambda state: visited.get(state)[0] + heuristic.estimate(state) # g(n) + h(n)
         }.get(mode.__str__())) is None: raise ValueError("shouldn't be possible")
         frontier = MinHeap(orderingCriterion, start)
  
@@ -264,22 +319,23 @@ class Solver:
         while frontier:
             # retrieve state
             state = frontier.get()
-            cost, move, parent, expanded = visited[state]
+            costToReachState, move, parent, expanded = visited[state]
 
             # only continue if not processed before
             if expanded: continue
-            visited[state] = (cost, move, parent, True)
+            visited[state] = (costToReachState, move, parent, True)
 
             # check if this is the goal
-            if (problem.isSolved(state)): return self.saveSolution(state, visited)
+            if (problem.is_goal_state(state)): return self.saveSolution(state, visited)
             
             # expand current state
             self.expansionCount += 1
             for direction in problem.get_actions(state):
                 # evaluate consequences of performing action
                 rawState, actionCost = problem.take_action(state, direction)
-                totalCost = visited[state][0] + actionCost
+                totalCost = costToReachState + actionCost
                 nextState = State(*rawState)
+
                 # continue exploring only if new state is unexplored or an improvement
                 if not nextState in visited or (totalCost < visited[nextState][0] and mode != SolverMode.GREEDY):
                     visited[nextState] = (totalCost, direction, state, False)
@@ -293,7 +349,7 @@ def validate(solver, file):
     if not file.lower().endswith(".json"):
         raise ValueError(f"problem specification ({file}) must be a .json file")
     if not os.path.exists(file):
-            raise ValueError(f"'{file}' does not exist")
+        raise ValueError(f"'{file}' does not exist")
     return solver, file
 
 if __name__ == "__main__":
@@ -317,15 +373,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("solver")
     parser.add_argument("filename")
-    args = parser.parse_args() 
-    solutionMode, file = validate(args.solver, args.filename)
+    args = parser.parse_args() # get cmdline args
+    solutionMode, specLocation = validate(args.solver, args.filename)
 
     # load problem specification
     try: # all erorrs must be ValueError per spec
-        with open(file, "r") as filePath: 
-            problemInfo = json.load(filePath)
+        with open(specLocation, "r") as file: 
+            problemInfo = json.load(file)
     except FileNotFoundError: 
-        raise ValueError(f"File not found: {file}")
+        raise ValueError(f"File not found: {specLocation}")
         
     # log inputs
     print("solving the following problem:")
