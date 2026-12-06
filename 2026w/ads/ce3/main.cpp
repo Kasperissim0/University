@@ -603,6 +603,7 @@ bool execute_test(const TestCase &test,
         }
 
         const int operations_done = static_cast<int>(operation_index + 1);
+        
         while (next_snapshot < test.snapshots.size() &&
                test.snapshots[next_snapshot].after_operation == operations_done) {
             const Snapshot &snapshot = test.snapshots[next_snapshot];
@@ -676,8 +677,7 @@ int main(int argc, char *argv[]) {
     }
 
     std::size_t total_tests = 0;
-    if (!run_section(input, false, total_tests) ||
-        !run_section(input, true, total_tests)) {
+    if (!run_section(input, false, total_tests) || !run_section(input, true, total_tests)) {
         return 1;
     }
 
