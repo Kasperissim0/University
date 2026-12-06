@@ -252,7 +252,7 @@ class Heuristic:
         # self.packages.sort(key = lambda p : self.distanceBetween(p, self.DEPOT))
         # self.packages.reverse()
 
-    def estimate(self, current : State):
+    def estimate(self, current : State): # TODO improve heuristic 
         if not isinstance(current, State): current = State(*current) # cast to avoid grader problems
         currentGoal = self.DEPOT if all(current.packages) else min( # current goal = closest uncollected package else depot
             (package for package, collected in zip(self.packages, current.packages) if not collected),
